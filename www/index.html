@@ -126,9 +126,10 @@ function vYear(){
  return h;
 }
 
-var scanning=false,sndList=null,tres="";
+var scanning=false,sndList=null,tres="",smsErr="",smsPlug=null;
 function isNat(){return !!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())}
-function smsP(){return isNat()?Capacitor.registerPlugin("SmsReader"):null}
+function smsP(){if(!isNat())return null;if(!smsPlug)smsPlug=Capacitor.registerPlugin("SmsReader");return smsPlug}
+function errTxt(e){try{return String((e&&(e.code?e.code+": ":"")+(e.message||e))||e)}catch(x){return "unknown"}}
 function nd(x){return String(x).replace(/[٠-٩]/g,function(c){return c.charCodeAt(0)-1632}).replace(/[۰-۹]/g,function(c){return c.charCodeAt(0)-1776}).replace(/٬/g,",").replace(/٫/g,".")}
 function ymd(ms){var d=new Date(ms);return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())}
 function parseSms(body){
@@ -157,7 +158,7 @@ async function startSms(days){
   var P=smsP(),r=await P.requestSms();
   if(!r.granted){toast("لازم توافق على إذن الرسايل");return}
   S.sms.on=1;S.sms.last=Date.now()-days*864e5;save();render();scanSms(true);
- }catch(e){toast("حصل خطأ في الإذن")}
+ }catch(e){smsErr="startSms: "+errTxt(e);render();toast("حصل خطأ في الإذن")}
 }
 async function scanSms(manual){
  if(!isNat()||scanning||!S.sms||!S.sms.on)return;
@@ -184,7 +185,7 @@ async function scanSms(manual){
   if(L.length)save();
   if(n){if(tab==="bank")render();toast("اتحدّث من الرسايل: "+n+" حركة")}
   else if(manual){if(tab==="bank")render();toast("مفيش حركات جديدة")}
- }catch(e){if(manual)toast("مش قادر أقرأ الرسايل")}
+ }catch(e){smsErr="scan: "+errTxt(e);if(manual){if(tab==="bank")render();toast("مش قادر أقرأ الرسايل")}}
  scanning=false;
 }
 async function listSenders(){
@@ -196,7 +197,7 @@ async function listSenders(){
 }
 function testerHtml(){return '<p class="m" style="margin-top:10px">جرّب رسالة (الصقها هنا):</p><textarea id="tst" placeholder="الصق نص رسالة البنك"></textarea><button id="tbtn" style="margin-top:6px">افهم الرسالة</button><p id="tres" class="m">'+esc(tres)+'</p>'}
 function smsCard(){
- var s=S.sms,h='<div class="c"><h2>القراءة من رسايل البنك</h2>';
+ var s=S.sms,h='<div class="c"><h2>القراءة من رسايل البنك</h2>'+(smsErr?'<p class="num" style="direction:ltr;text-align:left;color:var(--warn);font-size:13px">'+esc(smsErr)+'</p>':"");
  if(!isNat())return h+'<p class="m">قراءة الرسايل شغالة في تطبيق الأندرويد بس. هنا تقدر تجرب فهم الرسالة:</p>'+testerHtml()+'</div>';
  if(s.on)h+='<p>شغّالة ✓ بتتحدث كل ما تفتح التطبيق وكل دقيقة وهو مفتوح.</p><button id="scan">اقرأ الرسايل دلوقتي</button>';
  else h+='<p class="m">مش مفعّلة. التطبيق هيطلب إذن قراءة الرسايل، وبيقرأ بس رسايل المرسلين اللي تحددهم تحت.</p><div style="display:flex;gap:6px"><button class="p" data-sstart="0" style="flex:1">ابدأ من دلوقتي</button><button data-sstart="30" style="flex:1">ومعاها آخر 30 يوم</button></div>';
