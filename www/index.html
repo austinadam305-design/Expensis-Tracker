@@ -128,7 +128,7 @@ function vYear(){
 
 var scanning=false,sndList=null,tres="",smsErr="",smsPlug=null;
 function isNat(){return !!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())}
-function smsP(){if(!isNat())return null;if(!smsPlug)smsPlug=Capacitor.registerPlugin("SmsReader");return smsPlug}
+function smsP(){if(!isNat())return null;if(!smsPlug){if(Capacitor.Plugins&&Capacitor.Plugins.SmsReader)smsPlug=Capacitor.Plugins.SmsReader;else if(typeof Capacitor.registerPlugin==="function")smsPlug=Capacitor.registerPlugin("SmsReader");else throw new Error("SmsReader plugin not found")}return smsPlug}
 function errTxt(e){try{return String((e&&(e.code?e.code+": ":"")+(e.message||e))||e)}catch(x){return "unknown"}}
 function nd(x){return String(x).replace(/[٠-٩]/g,function(c){return c.charCodeAt(0)-1632}).replace(/[۰-۹]/g,function(c){return c.charCodeAt(0)-1776}).replace(/٬/g,",").replace(/٫/g,".")}
 function ymd(ms){var d=new Date(ms);return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())}
