@@ -135,19 +135,27 @@ function ymd(ms){var d=new Date(ms);return d.getFullYear()+"-"+p2(d.getMonth()+1
 function parseSms(body){
  var b=nd(body||"");
  if(/otp|one.?time|رمز|كود التحقق|verification|password|كلمة المرور/i.test(b))return{skip:1};
- var dp=b.search(/credited|deposit|received|incoming|salary|إيداع|ايداع|اضافة|إضافة|اضافه|إضافه|تحويل وارد|استلام|credit\b/i);
- var wp=b.search(/debited|debit\b|withdraw|purchase|paid|payment|spent|\bpos\b|\batm\b|سحب|شراء|خصم|دفع|مدفوعات|مشتريات|تحويل صادر|صرف/i);
+ var inRe=/credited|deposit|received|incoming|salary|إيداع|ايداع|اضافة|إضافة|اضافه|إضافه|تحويل وارد|استلام|استلمت|وصلك|وصل لحسابك|credit\b|(?:الى|إلى|الي|to)\s+(?:حسابك|your account|account)|(?:من|from)\s+(?:\S+\s+){0,3}(?:الى|إلى|to)\s+(?:حسابك|your)/i;
+ var outRe=/debited|debit\b|withdraw|purchase|paid|payment|spent|\bpos\b|\batm\b|سحب|شراء|خصم|دفع|مدفوعات|مشتريات|تحويل صادر|صرف|حولت|تم تحويل|تحويل مبلغ|تحويل بمبلغ|transfer(?:red)?\b|\bsent\b|(?:من|from)\s+(?:حسابك|your account|account)/i;
+ var dp=b.search(inRe),wp=b.search(outRe);
  if(dp<0&&wp<0)return null;
- var type=(dp>=0&&(wp<0||dp<wp))?"dep":"wd";
- var re=/(?:EGP|LE|L\.E\.?|جنيه|ج\.م|جم)\s*:?\s*([\d,]+(?:\.\d+)?)|([\d,]+(?:\.\d+)?)\s*(?:EGP|LE|L\.E\.?|جنيه|ج\.م|جم)/gi,m,amt=0,bal=null;
+ var type;
+ if(dp>=0&&wp>=0){
+  if(/(?:الى|إلى|الي|to)\s+(?:حسابك|your account)|received|استلمت|استلام|وصلك|credited|إيداع|ايداع/i.test(b)&&!/(?:من|from)\s+(?:حسابك|your account)|debited|خصم|سحب/i.test(b))type="dep";
+  else type=dp<wp?"dep":"wd";
+ }else type=dp>=0?"dep":"wd";
+ var re=/(?:EGP|LE|L\.E\.?|جنيه|ج\.م|جم|مبلغ|amount)\s*:?\s*([\d,]+(?:\.\d+)?)|([\d,]+(?:\.\d+)?)\s*(?:EGP|LE|L\.E\.?|جنيه|ج\.م|جم)/gi,m,amt=0,bal=null;
  while((m=re.exec(b))){
   var v=parseFloat((m[1]||m[2]).replace(/,/g,""));if(!(v>=0))continue;
-  var pre=b.slice(Math.max(0,m.index-25),m.index);
-  if(/balance|رصيد/i.test(pre)){if(bal==null)bal=v}else if(!amt)amt=v;
+  var pre=b.slice(Math.max(0,m.index-25),m.index),pst=b.slice(m.index+m[0].length,m.index+m[0].length+14);
+  if(/balance|رصيد/i.test(pre)){if(bal==null)bal=v}
+  else if(/fee|fees|رسوم|عمولة|مصاريف/i.test(pre)||/^\s*(?:fee|رسوم|عمولة)/i.test(pst)){}
+  else if(!amt)amt=v;
  }
  if(!(amt>0))return null;
  return{type:type,amt:amt,bal:bal};
 }
+function guessAmt(body){var b=nd(body||""),m=b.match(/([\d,]+\.\d{1,2})|([\d,]{3,})/);return m?parseFloat((m[1]||m[2]).replace(/,/g,"")):0}
 function matchBank(addr){
  var a=String(addr||"").toLowerCase(),r=null;
  S.banks.forEach(function(b){if(r)return;String(b.kw||"").split(",").forEach(function(k){k=k.trim().toLowerCase();if(k&&a.indexOf(k)>=0)r=b})});
@@ -172,7 +180,7 @@ async function scanSms(manual){
   L.forEach(function(m){
    if(m.date>mx)mx=m.date;
    if(S.sms.seen.indexOf(m.id)>=0)return;
-   var bk=matchBank(m.address);if(!bk)return;
+   var bk=matchBank(m.address);if(!bk){if(/instapay|insta pay|انستا\s?باي|إنستا\s?باي|\bipn\b/i.test(m.body||"")&&S.sms.seen.indexOf(m.id)<0){S.sms.seen.push(m.id);S.sms.unk.unshift({id:m.id,date:m.date,addr:m.address||"",body:m.body||""});S.sms.unk=S.sms.unk.slice(0,30)}return}
    S.sms.seen.push(m.id);if(S.sms.seen.length>3000)S.sms.seen=S.sms.seen.slice(-2000);
    var p=parseSms(m.body);
    if(p&&p.skip)return;
@@ -206,7 +214,7 @@ function smsCard(){
  h+='<div style="display:flex;gap:6px;margin:8px 0"><button id="snd">عرض المرسلين</button><button id="rsc">إعادة قراءة آخر 7 أيام</button></div>';
  if(sndList)h+='<p class="m num" style="direction:ltr;text-align:left">'+(sndList.length?sndList.map(esc).join("<br>"):"مفيش رسايل في آخر 30 يوم")+'</p>';
  if(s.unk.length){h+='<h2 style="margin-top:10px">رسايل ماتفهمتش ('+s.unk.length+')</h2>';
-  s.unk.forEach(function(u){h+='<div class="row" style="display:block"><div class="m num">'+ymd(u.date)+' · '+esc(u.addr)+'</div><div style="direction:ltr;text-align:left;font-size:13px">'+esc(u.body)+'</div><button class="x" data-unk="'+esc(u.id)+'">تجاهل</button></div>'});
+  s.unk.forEach(function(u){h+='<div class="row" style="display:block"><div class="m num">'+ymd(u.date)+' · '+esc(u.addr)+'</div><div style="direction:ltr;text-align:left;font-size:13px">'+esc(u.body)+'</div><div style="display:flex;gap:6px;margin-top:6px;align-items:center"><select id="ub'+esc(u.id)+'" style="flex:1">'+S.banks.map(function(b){return '<option value="'+b.id+'"'+((matchBank(u.addr)||{}).id===b.id?" selected":"")+'>'+esc(b.name)+'</option>'}).join("")+'</select><input id="ua'+esc(u.id)+'" type="number" inputmode="decimal" value="'+(guessAmt(u.body)||"")+'" style="width:90px"></div><div style="display:flex;gap:6px;margin-top:6px"><button class="p" data-udep="'+esc(u.id)+'" style="flex:1">إيداع</button><button data-uwd="'+esc(u.id)+'" style="flex:1">سحب</button><button class="x" data-unk="'+esc(u.id)+'">تجاهل</button></div></div>'});
   h+='<button id="unkall">مسح الكل</button>'}
  return h+testerHtml()+'</div>';
 }
@@ -283,6 +291,10 @@ document.addEventListener("click",function(e){
  else if(t.id==="scan"){scanSms(true)}
  else if(t.id==="snd"){listSenders()}
  else if(t.id==="rsc"){S.sms.last=Date.now()-7*864e5;save();scanSms(true)}
+ else if(d.udep||d.uwd){var uid2=d.udep||d.uwd,uu=S.sms.unk.filter(function(u){return String(u.id)===uid2})[0],ua=parseFloat($("ua"+uid2).value);if(!uu||!(ua>0)){toast("اكتب المبلغ");return}
+  var ubk=S.banks.filter(function(b){return b.id===$("ub"+uid2).value})[0];if(!ubk)return;
+  ubk.moves.push({id:"s"+uid2,date:ymd(uu.date),type:d.udep?"dep":"wd",amt:ua,note:"SMS يدوي",sms:1});
+  S.sms.unk=S.sms.unk.filter(function(u){return String(u.id)!==uid2});save();render();toast("اتسجل ✓")}
  else if(d.unk){S.sms.unk=S.sms.unk.filter(function(u){return String(u.id)!==d.unk});save();render()}
  else if(t.id==="unkall"){S.sms.unk=[];save();render()}
  else if(t.id==="tbtn"){var pr=parseSms($("tst").value);tres=!$("tst").value.trim()?"":pr&&pr.skip?"رسالة رمز تحقق، بتتجاهل":!pr?"ماتفهمتش الرسالة دي":(pr.type==="dep"?"إيداع ":"سحب ")+fmt(pr.amt)+(pr.bal!=null?" · الرصيد "+fmt(pr.bal):"");var tv=$("tst").value;render();$("tst").value=tv}
