@@ -38,7 +38,7 @@ input,textarea,select{background:var(--card);border:1px solid var(--bd);border-r
 #toast{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:9px 16px;border-radius:20px;font-size:14px;display:none;z-index:9}
 textarea{direction:ltr;height:150px;font-size:13px;font-family:ui-monospace,Consolas,monospace}
 h2{font-size:15px;margin:0 0 8px}
-</style></head><body><div class="w">
+</style><script src="xlsx.mini.min.js"></script></head><body><div class="w">
 <div class="tabs" id="tabs"></div><div id="view"><p class="m">جاري التحميل…</p></div></div>
 <div id="toast"></div>
 <script>
@@ -231,8 +231,96 @@ function vBank(){
  return '<div class="c"><span class="m">إجمالي المدخرات في كل الحسابات</span><br><b class="num" style="font-size:24px">'+fmt(tt)+'</b></div>'+h+'<div style="display:flex;gap:6px"><input id="kname" placeholder="حساب جديد"><button class="p" id="addk">+</button></div><p class="m">الرصيد الحالي = الإيداع − السحب. لو الحساب فيه رصيد قديم، سجله كإيداع أول مرة.</p>'+smsCard();
 }
 var xlOpen=false;
-function xlCard(){var n=S.tx.filter(function(t){return !t.x}).length;return '<details class="c" id="xl"'+(xlOpen?" open":"")+'><summary style="cursor:pointer;font-weight:600">نقل للإكسل (اختياري)'+(n?" · "+n+" جديدة":"")+'</summary><div style="margin-top:10px">'+vOut().replace('<div class="c">','<div>')+'</div></details>'}
+function xlCard(){xInit();var R=xlRows(xf,xt,xUn),tot=0;R.ex.forEach(function(r){tot+=r.amt});
+ var h='<details class="c" id="xl"'+(xlOpen?" open":"")+'><summary style="cursor:pointer;font-weight:600">تصدير إكسل (اختياري)</summary><div style="margin-top:10px">';
+ h+='<div class="chips" style="direction:rtl"><button data-xr="month">الشهر ده</button><button data-xr="prev">الشهر اللي فات</button><button data-xr="year">السنة دي</button><button data-xr="all">كله</button></div>';
+ h+='<div style="display:flex;gap:6px"><div style="flex:1"><span class="m">من</span><input type="date" data-xf value="'+xf+'"></div><div style="flex:1"><span class="m">إلى</span><input type="date" data-xt value="'+xt+'"></div></div>';
+ h+='<p class="m num">'+R.ex.length+' مصروف · '+fmt(tot)+' جنيه</p>';
+ if(R.und)h+='<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" data-xun style="width:auto"'+(xUn?" checked":"")+'> ضم '+R.und+' مصروف كبير من غير تاريخ</label>';
+ return h+'<button class="p" id="xexp" style="width:100%;margin-top:6px">تصدير ملف إكسل</button><p class="m">الملف فيه المصاريف اليومية والثابتة والكبيرة في الفترة، وملخص حسب الفئة والنوع والشهر، وشيت للدخل.</p></div></details>'}
 document.addEventListener("toggle",function(e){if(e.target&&e.target.id==="xl")xlOpen=e.target.open},true);
+var xf="",xt="",xUn=0,xBusy=false;
+function xInit(){if(!xf){var n=td();xf=n.slice(0,8)+"01";xt=n}}
+function dim(y,m){return new Date(y,m,0).getDate()}
+function xd(s){var a=s.split("-");return new Date(+a[0],+a[1]-1,+a[2])}
+function xlRows(f,t,un){
+ var ex=[],inc=[],und=0;
+ S.tx.forEach(function(x){if(x.date>=f&&x.date<=t){var r={date:x.date,src:"يومي",cat:x.cat||"",note:x.note||"",amt:x.amt};(x.type==="income"?inc:ex).push(r)}});
+ var m=f.slice(0,7),last=t.slice(0,7),g=0;
+ while(m<=last&&g++<600){
+  var y=+m.slice(0,4),mo=+m.slice(5,7);
+  S.rec.forEach(function(r){
+   if(!r.start)return;
+   var ds=m+"-"+p2(Math.min(+r.start.slice(8,10)||1,dim(y,mo)));
+   if(ds<r.start||(r.end&&ds>r.end)||ds<f||ds>t)return;
+   (r.type==="income"?inc:ex).push({date:ds,src:"ثابت",cat:r.cat||"",note:r.name,amt:r.amt})});
+  m=shift(m,1);
+ }
+ S.big.forEach(function(b){
+  if(b.date){if(b.date>=f&&b.date<=t)ex.push({date:b.date,src:"كبير",cat:"مصاريف كبيرة",note:b.name,amt:b.amt})}
+  else{und++;if(un)ex.push({date:"",src:"كبير (بدون تاريخ)",cat:"مصاريف كبيرة",note:b.name,amt:b.amt})}});
+ var cmp=function(a,b){return (a.date||"9999").localeCompare(b.date||"9999")};
+ ex.sort(cmp);inc.sort(cmp);
+ return{ex:ex,inc:inc,und:und};
+}
+function xSheet(list,label){
+ var rows=[["التاريخ","النوع","الفئة","البيان","المبلغ"]],tot=0;
+ list.forEach(function(r){tot+=r.amt;rows.push([r.date?{t:"d",v:xd(r.date),z:"yyyy-mm-dd"}:"",r.src,r.cat,r.note,{t:"n",v:r.amt,z:"#,##0.00"}])});
+ var n=rows.length;
+ rows.push(["","","",label,n>1?{t:"n",v:tot,f:"SUM(E2:E"+n+")",z:"#,##0.00"}:{t:"n",v:0,z:"#,##0.00"}]);
+ var ws=XLSX.utils.aoa_to_sheet(rows,{cellDates:true});
+ ws["!cols"]=[{wch:12},{wch:16},{wch:16},{wch:34},{wch:14}];
+ return{ws:ws,tot:tot};
+}
+function xBuild(f,t,un){
+ var R=xlRows(f,t,un),X=XLSX,wb=X.utils.book_new();
+ var E=xSheet(R.ex,"الإجمالي"),I=xSheet(R.inc,"إجمالي الدخل");
+ var N=function(v){return{t:"n",v:v,z:"#,##0.00"}};
+ var cat={},src={},mon={};
+ R.ex.forEach(function(r){var c=r.cat||"بدون فئة";cat[c]=cat[c]||[0,0];cat[c][0]+=r.amt;cat[c][1]++;src[r.src]=(src[r.src]||0)+r.amt;var k=r.date?r.date.slice(0,7):"بدون تاريخ";mon[k]=(mon[k]||0)+r.amt});
+ var sm=[["من",{t:"d",v:xd(f),z:"yyyy-mm-dd"}],["إلى",{t:"d",v:xd(t),z:"yyyy-mm-dd"}],[],
+  ["إجمالي المصاريف",N(E.tot)],["إجمالي الدخل",N(I.tot)],["الصافي",N(I.tot-E.tot)],[],
+  ["حسب الفئة"],["الفئة","المبلغ","العدد"]];
+ Object.keys(cat).sort(function(a,b){return cat[b][0]-cat[a][0]}).forEach(function(c){sm.push([c,N(cat[c][0]),cat[c][1]])});
+ sm.push([],["حسب النوع"],["النوع","المبلغ"]);
+ Object.keys(src).forEach(function(k){sm.push([k,N(src[k])])});
+ sm.push([],["حسب الشهر"],["الشهر","المبلغ"]);
+ Object.keys(mon).sort().forEach(function(k){sm.push([k,N(mon[k])])});
+ var ws=X.utils.aoa_to_sheet(sm,{cellDates:true});ws["!cols"]=[{wch:22},{wch:16},{wch:10}];
+ X.utils.book_append_sheet(wb,E.ws,"المصاريف");
+ X.utils.book_append_sheet(wb,ws,"ملخص");
+ if(R.inc.length)X.utils.book_append_sheet(wb,I.ws,"الدخل");
+ wb.Workbook={Views:[{RTL:true}]};
+ return X.write(wb,{type:"base64",bookType:"xlsx",cellDates:true});
+}
+async function xSave(b64,name){
+ var P=window.Capacitor&&Capacitor.Plugins;
+ if(isNat()){
+  if(!(P&&P.Filesystem&&P.Share))throw new Error("share plugins missing");
+  var w=await P.Filesystem.writeFile({path:name,data:b64,directory:"CACHE"});
+  await P.Share.share({title:name,files:[w.uri],dialogTitle:"حفظ ملف الإكسل"});
+ }else{
+  var bin=atob(b64),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([u],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));a.download=name;document.body.appendChild(a);a.click();a.remove();
+ }
+}
+async function doExport(){
+ if(xBusy)return;
+ if(!xf||!xt||xf>xt){toast("اختار فترة صحيحة");return}
+ if(typeof XLSX==="undefined"){toast("مكتبة الإكسل مش محمّلة");return}
+ xBusy=true;
+ try{await xSave(xBuild(xf,xt,xUn),"expenses_"+xf+"_to_"+xt+".xlsx");toast("اتجهز الملف ✓")}
+ catch(e){var m=errTxt(e);if(!/cancel/i.test(m))toast("مش قادر أطلّع الملف: "+m.slice(0,60))}
+ xBusy=false;
+}
+function setRange(k){
+ var n=td(),y=+n.slice(0,4),mo=+n.slice(5,7);
+ if(k==="month"){xf=n.slice(0,8)+"01";xt=n.slice(0,8)+p2(dim(y,mo))}
+ else if(k==="prev"){var pm=shift(n.slice(0,7),-1);xf=pm+"-01";xt=pm+"-"+p2(dim(+pm.slice(0,4),+pm.slice(5,7)))}
+ else if(k==="year"){xf=y+"-01-01";xt=y+"-12-31"}
+ else{var ds=[];S.tx.forEach(function(x){if(x.date)ds.push(x.date)});S.big.forEach(function(x){if(x.date)ds.push(x.date)});S.rec.forEach(function(x){if(x.start)ds.push(x.start)});ds.sort();xf=ds[0]||y+"-01-01";xt=n}
+ render();
+}
 function backupCard(){return '<div class="c"><h2>نسخة احتياطية</h2><p class="m">البيانات محفوظة على الموبايل بس. حمّل نسخة من وقت للتاني.</p><button class="p" id="bk" style="width:100%">تحميل نسخة احتياطية</button><p class="m" style="margin:10px 0 4px">استيراد من ملف نسخة:</p><input type="file" id="imp" accept=".json,application/json"></div>'}
 function importFile(t){var f=t.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{var o=JSON.parse(r.result);if(!o.tx)throw 0;o.v=SEED.v;S=norm(o);save();render();toast("اتستورد ✓")}catch(e){toast("الملف مش صالح")}};r.readAsText(f)}
 function vMan(){
@@ -302,12 +390,17 @@ document.addEventListener("click",function(e){
  else if(t.id==="unkall"){S.sms.unk=[];save();render()}
  else if(t.id==="tbtn"){var pr=parseSms($("tst").value);tres=!$("tst").value.trim()?"":pr&&pr.skip?"رسالة رمز تحقق، بتتجاهل":!pr?"ماتفهمتش الرسالة دي":(pr.type==="dep"?"إيداع ":"سحب ")+fmt(pr.amt)+(pr.bal!=null?" · الرصيد "+fmt(pr.bal):"");var tv=$("tst").value;render();$("tst").value=tv}
  else if(d.adj){S.banks.forEach(function(b){if(b.id!==d.adj)return;var dp=0,wd=0;b.moves.forEach(function(m){if(m.type==="dep")dp+=m.amt;else wd+=m.amt});var df=Math.round((b.lastBal-(dp-wd))*100)/100;if(df)b.moves.push({id:uid(),date:td(),type:df>0?"dep":"wd",amt:Math.abs(df),note:"تسوية"})});save();render();toast("اتظبط ✓")}
+ else if(d.xr){setRange(d.xr)}
+ else if(t.id==="xexp"){doExport()}
  else if(t.id==="cp"){copyText($("tsv").value).then(function(ok){toast(ok?"اتنسخ ✓":"حدد النص وانسخه بإيدك")})}
  else if(t.id==="done"){S.tx.forEach(function(x){x.x=1});save();render();toast("اتعلّم إنها اتنقلت ✓")}
 });
 document.addEventListener("change",function(e){var t=e.target;
  var q=t.dataset;
  if(t.id==="imp"){importFile(t)}
+ else if(q.xf!=null){xf=t.value;render()}
+ else if(q.xt!=null){xt=t.value;render()}
+ else if(q.xun!=null){xUn=t.checked?1:0;render()}
  else if(q.kw){S.banks.forEach(function(b){if(b.id===q.kw)b.kw=t.value.trim()});save()}
  else if(q.bd){S.big.forEach(function(x){if(x.id===q.bd)x.date=t.value});save();render()}
  else if(q.bud){S.budgets[S.cats[+q.bud]]=parseFloat(t.value)||0;save()}
