@@ -86,8 +86,8 @@ function items(m){
 function tot(m){var i=0,e=0;items(m).forEach(function(t){if(t.type==="income")i+=t.amt;else e+=t.amt});return{i:i,e:e}}
 function render(){
  var pend=S.tx.filter(function(t){return !t.x}).length;
- $("tabs").innerHTML=[["add","تسجيل"],["month","الشهر"],["year","السنة"],["bank","الحسابات"],["man","إدارة"],["out","إكسل"+(pend?" ("+pend+")":"")]].map(function(a){return '<button class="'+(a[0]===tab?"on":"")+'" data-t="'+a[0]+'">'+a[1]+'</button>'}).join("");
- $("view").innerHTML=tab==="add"?vAdd():tab==="month"?vMonth():tab==="year"?vYear():tab==="man"?vMan():tab==="bank"?vBank():vOut();
+ $("tabs").innerHTML=[["add","تسجيل"],["month","الشهر"],["year","السنة"],["bank","الحسابات"],["man","إدارة"]].map(function(a){return '<button class="'+(a[0]===tab?"on":"")+'" data-t="'+a[0]+'">'+a[1]+'</button>'}).join("");
+ $("view").innerHTML=tab==="add"?vAdd():tab==="month"?vMonth():tab==="year"?vYear():tab==="bank"?vBank():vMan();
 }
 function vAdd(){
  var e=edit?S.tx.filter(function(x){return x.id===edit})[0]:null;
@@ -230,6 +230,9 @@ function vBank(){
   h+='</div>'});
  return '<div class="c"><span class="m">إجمالي المدخرات في كل الحسابات</span><br><b class="num" style="font-size:24px">'+fmt(tt)+'</b></div>'+h+'<div style="display:flex;gap:6px"><input id="kname" placeholder="حساب جديد"><button class="p" id="addk">+</button></div><p class="m">الرصيد الحالي = الإيداع − السحب. لو الحساب فيه رصيد قديم، سجله كإيداع أول مرة.</p>'+smsCard();
 }
+var xlOpen=false;
+function xlCard(){var n=S.tx.filter(function(t){return !t.x}).length;return '<details class="c" id="xl"'+(xlOpen?" open":"")+'><summary style="cursor:pointer;font-weight:600">نقل للإكسل (اختياري)'+(n?" · "+n+" جديدة":"")+'</summary><div style="margin-top:10px">'+vOut().replace('<div class="c">','<div>')+'</div></details>'}
+document.addEventListener("toggle",function(e){if(e.target&&e.target.id==="xl")xlOpen=e.target.open},true);
 function backupCard(){return '<div class="c"><h2>نسخة احتياطية</h2><p class="m">البيانات محفوظة على الموبايل بس. حمّل نسخة من وقت للتاني.</p><button class="p" id="bk" style="width:100%">تحميل نسخة احتياطية</button><p class="m" style="margin:10px 0 4px">استيراد من ملف نسخة:</p><input type="file" id="imp" accept=".json,application/json"></div>'}
 function importFile(t){var f=t.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{var o=JSON.parse(r.result);if(!o.tx)throw 0;o.v=SEED.v;S=norm(o);save();render();toast("اتستورد ✓")}catch(e){toast("الملف مش صالح")}};r.readAsText(f)}
 function vMan(){
@@ -243,7 +246,7 @@ function vMan(){
  h+='<div class="c"><h2>الديون</h2>';
  S.debts.forEach(function(d){var p=d.pays.reduce(function(a,x){return a+x.amt},0);
   h+='<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center"><b>'+esc(d.name)+'</b><span class="num">'+fmt(d.amt-p)+' / '+fmt(d.amt)+'</span><button class="x" data-deld="'+d.id+'" aria-label="حذف">✕</button></div><div class="bar"><i style="width:'+Math.min(100,p/d.amt*100)+'%"></i></div><div style="display:flex;gap:6px;margin-top:6px"><input id="pa'+d.id+'" type="number" inputmode="decimal" placeholder="دفعة"><input id="pd'+d.id+'" type="date" value="'+td()+'"><button data-pay="'+d.id+'">سدّد</button></div>'+(d.pays.length?'<div class="m num">'+d.pays.map(function(x){return x.date+" · "+fmt(x.amt)}).join("  |  ")+'</div>':"")+'</div>'});
- return h+'<div style="display:flex;gap:6px;margin-top:8px"><input id="dn" placeholder="لمين"><input id="da" type="number" inputmode="decimal" placeholder="المبلغ"><button class="p" id="addd">+</button></div></div>'+backupCard();
+ return h+'<div style="display:flex;gap:6px;margin-top:8px"><input id="dn" placeholder="لمين"><input id="da" type="number" inputmode="decimal" placeholder="المبلغ"><button class="p" id="addd">+</button></div></div>'+xlCard()+backupCard();
 }
 function tsv(){return S.tx.filter(function(t){return !t.x}).sort(function(a,b){return a.date.localeCompare(b.date)}).map(function(t){return [t.date,t.type==="income"?"Income":"Expense",t.cat,t.note.replace(/[\t\r\n]+/g," "),t.amt].join("\t")}).join("\n")}
 function vOut(){
