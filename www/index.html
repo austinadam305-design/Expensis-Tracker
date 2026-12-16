@@ -321,7 +321,28 @@ function setRange(k){
  else{var ds=[];S.tx.forEach(function(x){if(x.date)ds.push(x.date)});S.big.forEach(function(x){if(x.date)ds.push(x.date)});S.rec.forEach(function(x){if(x.start)ds.push(x.start)});ds.sort();xf=ds[0]||y+"-01-01";xt=n}
  render();
 }
-function backupCard(){return '<div class="c"><h2>نسخة احتياطية</h2><p class="m">البيانات محفوظة على الموبايل بس. حمّل نسخة من وقت للتاني.</p><button class="p" id="bk" style="width:100%">تحميل نسخة احتياطية</button><p class="m" style="margin:10px 0 4px">استيراد من ملف نسخة:</p><input type="file" id="imp" accept=".json,application/json"></div>'}
+async function doBackup(){
+ var name="tracker-backup-"+td()+".json",txt=JSON.stringify(S),P=window.Capacitor&&Capacitor.Plugins;
+ try{
+  if(isNat()&&P&&P.Filesystem&&P.Share){
+   var w=await P.Filesystem.writeFile({path:name,data:txt,directory:"CACHE",encoding:"utf8"});
+   await P.Share.share({title:name,files:[w.uri],dialogTitle:"حفظ النسخة الاحتياطية"});
+  }else{var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"application/json"}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
+  toast("اتجهزت النسخة ✓");
+ }catch(e){var m=errTxt(e);if(!/cancel/i.test(m))toast("مش قادر أعمل النسخة: "+m.slice(0,60))}
+}
+function pasteImport(){
+ var raw=($("pst")||{}).value||"",n=0,seen={};
+ S.tx.forEach(function(t){seen[[t.date,t.amt,t.cat,t.note].join("|")]=1});
+ raw.split(/\r?\n/).forEach(function(l){
+  var c=l.split("\t");if(c.length<5)return;
+  var d=c[0].trim(),a=parseFloat(String(c[4]).replace(/,/g,""));
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!(a>=0))return;
+  var o={id:uid(),type:/income/i.test(c[1])?"income":"expense",amt:a,cat:c[2].trim(),date:d,note:c[3].trim(),x:1},k=[o.date,o.amt,o.cat,o.note].join("|");
+  if(seen[k])return;seen[k]=1;S.tx.push(o);n++});
+ save();render();toast(n?("اتضاف "+n+" تسجيل ✓"):"مفيش تسجيلات جديدة");
+}
+function backupCard(){return '<div class="c"><h2>نسخة احتياطية</h2><p class="m">البيانات محفوظة على الموبايل بس. حمّل نسخة من وقت للتاني.</p><button class="p" id="bk" style="width:100%">تحميل نسخة احتياطية</button><p class="m" style="margin:10px 0 4px">استيراد من ملف نسخة:</p><input type="file" id="imp" accept=".json,application/json"><p class="m" style="margin:14px 0 4px">استيراد تسجيلات من النسخة القديمة (الصق النص المنسوخ من تبويب «إكسل» هناك):</p><textarea id="pst" placeholder="الصق هنا"></textarea><button id="pimp" style="margin-top:6px;width:100%">إضافة التسجيلات</button></div>'}
 function importFile(t){var f=t.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{var o=JSON.parse(r.result);if(!o.tx)throw 0;o.v=SEED.v;S=norm(o);save();render();toast("اتستورد ✓")}catch(e){toast("الملف مش صالح")}};r.readAsText(f)}
 function vMan(){
  var o=allCats().map(function(c){return '<option>'+esc(c)+'</option>'}).join("");
@@ -377,7 +398,8 @@ document.addEventListener("click",function(e){
  else if(d.kdel){S.banks.forEach(function(b){b.moves=b.moves.filter(function(m){return m.id!==d.kdel})});save();render()}
  else if(d.delk){var bk=S.banks.filter(function(b){return b.id===d.delk})[0];if(bk&&bk.moves.length){toast("امسح الحركات الأول")}else{S.banks=S.banks.filter(function(b){return b.id!==d.delk});save();render()}}
  else if(t.id==="addk"){var kn=$("kname").value.trim();if(kn){S.banks.push({id:uid(),name:kn,moves:[]});save();render()}}
- else if(t.id==="bk"){var bb=new Blob([JSON.stringify(S)],{type:"application/json"}),aa=document.createElement("a");aa.href=URL.createObjectURL(bb);aa.download="tracker-backup-"+td()+".json";document.body.appendChild(aa);aa.click();aa.remove();toast("اتحمّل ✓")}
+ else if(t.id==="bk"){doBackup()}
+ else if(t.id==="pimp"){pasteImport()}
  else if(d.sstart!=null){startSms(+d.sstart)}
  else if(t.id==="scan"){scanSms(true)}
  else if(t.id==="snd"){listSenders()}

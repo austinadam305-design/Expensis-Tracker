@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">المصاريف</string>
-    <string name="title_activity_main">المصاريف</string>
-    <string name="package_name">com.tracker.expenses</string>
-    <string name="custom_url_scheme">com.tracker.expenses</string>
+    <string name="app_name">تراكر المصاريف</string>
+    <string name="title_activity_main">تراكر المصاريف</string>
+    <string name="package_name">com.tracker.expensestracker</string>
+    <string name="custom_url_scheme">com.tracker.expensestracker</string>
 </resources>
